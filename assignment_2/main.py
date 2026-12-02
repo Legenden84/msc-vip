@@ -738,8 +738,7 @@ def laplacian_of_gaussian(f, sigma, vectorial=False, vectorial_first=False, refl
     return logf
 
 
-def part_3_log(img):
-    # scale normalised log: multiplying by sigma^2 keeps responses comparable across scales
+def part_3_laplacian_gaussian(img):
     logs = [s**2 * laplacian_of_gaussian(img, s) for s in SIGMAS]
     # log is signed, so map to [-1, 1] (grey = 0) using the 99.5th percentile of |log|
     # so that a few extreme pixels do not wash out the contrast
@@ -807,7 +806,7 @@ def main():
     part_0_kernels()
     part_1_gaussian(img)
     part_2_gradient(img)
-    part_3_log(img)
+    part_3_laplacian_gaussian(img)
     part_4_canny(img)
 
 
