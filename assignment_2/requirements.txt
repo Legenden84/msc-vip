@@ -1,0 +1,5 @@
+numpy
+opencv-python
+matplotlib
+# optional: faster FFTs (main.py falls back to numpy.fft if missing)
+# pyfftw
