@@ -2,6 +2,7 @@
 VIP Assignment 2: Filtering and edge detection.
 """
 
+import math
 import os
 import cv2
 # claude
@@ -639,6 +640,8 @@ def part_0_kernels(s=4, n=128):
     fig.savefig(os.path.join(OUT, "0_kernels.png"), dpi=120)
     plt.close(fig)
     print("saved 0_kernels.png")
+    print(f"mass outside cut: g {100*math.erfc(3/math.sqrt(2)):.2f}%, "
+          f"g' {100*math.exp(-3.4**2/2):.2f}%, g'' {100*1.9*math.exp(-(3.8**2-1)/2):.2f}%")
 
 
 # part 1: gaussian filtering
@@ -679,6 +682,7 @@ def part_2_gradient(img):
         ax.imshow(m / m.max(), cmap="gray")
         ax.set_title(f"|grad L|, sigma = {s} (max {m.max():.3f})")
         ax.axis("off")
+        print(f"sigma={s}: max |grad L| = {m.max():.3f}, sigma*max = {s*m.max():.2f}")
     fig.tight_layout()
     fig.savefig(os.path.join(OUT, "2_gradient.png"), dpi=120)
     plt.close(fig)
@@ -752,6 +756,7 @@ def part_3_laplacian_gaussian(img):
         ax.imshow(np.clip(l / np.percentile(np.abs(l), 99.5), -1, 1), cmap="gray", vmin=-1, vmax=1)
         ax.set_title(f"sigma² LoG, sigma = {s}")
         ax.axis("off")
+        print(f"sigma={s}: 99.5th percentile of |sigma^2 LoG| = {np.percentile(np.abs(l), 99.5):.2f}")
     fig.tight_layout()
     fig.savefig(os.path.join(OUT, "3_log.png"), dpi=120)
     plt.close(fig)
@@ -777,6 +782,9 @@ def part_4_canny(img):
         # cv2.Canny: 3x3 sobel gradients, exact l2 magnitude, non-maximum suppression
         # and hysteresis thresholding with (low, high); > 0 gives a boolean edge map
         edges.append(cv2.Canny(u8, lo, hi, apertureSize=3, L2gradient=True) > 0)
+
+    for (s, lo, hi), e in zip(settings, edges):
+        print(f"Canny sigma={s}, low={lo}, high={hi}: {100*e.mean():.1f}% edge pixels")
 
     # claude
     fig, axes = plt.subplots(2, 3, figsize=(12, 8.6))
