@@ -4,6 +4,7 @@ VIP Assignment 2: Filtering and edge detection.
 
 import os
 import cv2
+# claude
 import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
@@ -622,6 +623,7 @@ def part_0_kernels(s=4, n=128):
 
     x = np.arange(n) - n // 2
     keep = np.abs(x) <= 5 * s  # only plot +/-5 sigma
+    # claude
     fig, axes = plt.subplots(1, 3, figsize=(12, 3.2))
     for ax, k, t, name in zip(axes, kernels, [3.0, 3.4, 3.8], ["g", "g'", "g''"]):
         # the 2d kernel is separable, g(x, y) = g(x) g(y), so the centre row
@@ -650,6 +652,7 @@ def part_1_gaussian(img):
         print(f"sigma={s}: max |Fourier - cv2.GaussianBlur| = {np.abs(b - ref).max():.1e}")
 
     # show the blurred images side by side on the same [0, 1] grey scale
+    # claude
     fig, axes = plt.subplots(1, len(SIGMAS), figsize=(16, 4.3))
     for ax, s, b in zip(axes, SIGMAS, blurred):
         ax.imshow(b, cmap="gray", vmin=0, vmax=1)
@@ -670,6 +673,7 @@ def part_2_gradient(img):
         mags.append(np.sqrt(Lx**2 + Ly**2))
 
     # each image is scaled to its own max for display; the true max is in the title
+    # claude
     fig, axes = plt.subplots(1, len(SIGMAS), figsize=(16, 4.3))
     for ax, s, m in zip(axes, SIGMAS, mags):
         ax.imshow(m / m.max(), cmap="gray")
@@ -742,6 +746,7 @@ def part_3_laplacian_gaussian(img):
     logs = [s**2 * laplacian_of_gaussian(img, s) for s in SIGMAS]
     # log is signed, so map to [-1, 1] (grey = 0) using the 99.5th percentile of |log|
     # so that a few extreme pixels do not wash out the contrast
+    # claude
     fig, axes = plt.subplots(1, len(SIGMAS), figsize=(16, 4.3))
     for ax, s, l in zip(axes, SIGMAS, logs):
         ax.imshow(np.clip(l / np.percentile(np.abs(l), 99.5), -1, 1), cmap="gray", vmin=-1, vmax=1)
@@ -773,6 +778,7 @@ def part_4_canny(img):
         # and hysteresis thresholding with (low, high); > 0 gives a boolean edge map
         edges.append(cv2.Canny(u8, lo, hi, apertureSize=3, L2gradient=True) > 0)
 
+    # claude
     fig, axes = plt.subplots(2, 3, figsize=(12, 8.6))
     for ax, (s, lo, hi), e in zip(axes.ravel(), settings, edges):
         # edge maps are inverted (~) so edges are drawn black on white
@@ -785,6 +791,7 @@ def part_4_canny(img):
     print("saved 4_canny.png")
 
     # final result with the chosen parameters next to the input image
+    # claude
     fig, axes = plt.subplots(1, 2, figsize=(8, 4.3))
     axes[0].imshow(img, cmap="gray", vmin=0, vmax=1)
     axes[0].set_title("input")
