@@ -613,48 +613,30 @@ def gaussian_scalespace(f, sigma, order=None, vectorial=False, vectorial_first=F
 
 
 
-# helpers for saving and showing results
-def save(fig, name):
-    # save a figure to results/ and close it
-    fig.tight_layout()
-    fig.savefig(os.path.join(OUT, name), dpi=120)
-    plt.close(fig)
-    print("saved", name)
-
-
-def show_images(images, titles, name, rows=1, **imshow_kw):
-    # show images in a grid (rows x cols) in grayscale with a title above each
-    cols = len(images) // rows
-    fig, axes = plt.subplots(rows, cols, figsize=(4 * cols, 4.3 * rows))
-    for ax, im, title in zip(np.ravel(axes), images, titles):
-        ax.imshow(im, cmap="gray", **imshow_kw)
-        ax.set_title(title)
-        ax.axis("off")
-    save(fig, name)
-
-
 # part 0: 1d gaussian and derivative kernels
 def part_0_kernels(s=4, n=128):
-    # filtering a unit impulse returns the kernel itself
     delta = np.zeros((n, n))
     delta[n // 2, n // 2] = 1.0
     # kernels for g, dg/dx and d2g/dx2 (derivatives along axis 1, i.e. x)
     kernels = gaussian_scalespace(delta, s, order=[[0, 0], [0, 1], [0, 2]])
 
     x = np.arange(n) - n // 2
-    keep = np.abs(x) <= 5 * s  # only plot +-5 sigma
+    keep = np.abs(x) <= 5 * s  # only plot +/-5 sigma
     fig, axes = plt.subplots(1, 3, figsize=(12, 3.2))
     for ax, k, t, name in zip(axes, kernels, [3.0, 3.4, 3.8], ["g", "g'", "g''"]):
         # the 2d kernel is separable, g(x, y) = g(x) g(y), so the centre row
         # divided by g(0) gives the 1d kernel along x
         row = k[n // 2] / kernels[0][n // 2].sum()
         ax.plot(x[keep] / s, row[keep], "o-", ms=3)
-        ax.axvline(-t, color="tab:red", ls="--", lw=1)  # red lines: truncation at +-t sigma
+        ax.axvline(-t, color="tab:red", ls="--", lw=1)
         ax.axvline(t, color="tab:red", ls="--", lw=1)
         ax.axhline(0, color="gray", lw=0.5)
         ax.set_title(f"{name}(x), sigma = {s}, cut at ±{t}σ")
         ax.set_xlabel("x / sigma")
-    save(fig, "0_kernels.png")
+    fig.tight_layout()
+    fig.savefig(os.path.join(OUT, "0_kernels.png"), dpi=120)
+    plt.close(fig)
+    print("saved 0_kernels.png")
 
 
 # part 1: gaussian filtering
@@ -667,9 +649,16 @@ def part_1_gaussian(img):
         ref = cv2.GaussianBlur(img, (k, k), s, borderType=cv2.BORDER_REFLECT)
         print(f"sigma={s}: max |Fourier - cv2.GaussianBlur| = {np.abs(b - ref).max():.1e}")
 
-    # same [0, 1] grey scale for all sigmas
-    show_images(blurred, [f"Gaussian, sigma = {s}" for s in SIGMAS],
-                "1_gaussian.png", vmin=0, vmax=1)
+    # show the blurred images side by side on the same [0, 1] grey scale
+    fig, axes = plt.subplots(1, len(SIGMAS), figsize=(16, 4.3))
+    for ax, s, b in zip(axes, SIGMAS, blurred):
+        ax.imshow(b, cmap="gray", vmin=0, vmax=1)
+        ax.set_title(f"Gaussian, sigma = {s}")
+        ax.axis("off")
+    fig.tight_layout()
+    fig.savefig(os.path.join(OUT, "1_gaussian.png"), dpi=120)
+    plt.close(fig)
+    print("saved 1_gaussian.png")
 
 
 # part 2: gradient magnitude
@@ -681,9 +670,15 @@ def part_2_gradient(img):
         mags.append(np.sqrt(Lx**2 + Ly**2))
 
     # each image is scaled to its own max for display; the true max is in the title
-    show_images([m / m.max() for m in mags],
-                [f"|grad L|, sigma = {s} (max {m.max():.3f})" for s, m in zip(SIGMAS, mags)],
-                "2_gradient.png")
+    fig, axes = plt.subplots(1, len(SIGMAS), figsize=(16, 4.3))
+    for ax, s, m in zip(axes, SIGMAS, mags):
+        ax.imshow(m / m.max(), cmap="gray")
+        ax.set_title(f"|grad L|, sigma = {s} (max {m.max():.3f})")
+        ax.axis("off")
+    fig.tight_layout()
+    fig.savefig(os.path.join(OUT, "2_gradient.png"), dpi=120)
+    plt.close(fig)
+    print("saved 2_gradient.png")
 
 
 # part 3: laplacian of gaussian
@@ -748,38 +743,60 @@ def part_3_log(img):
     logs = [s**2 * laplacian_of_gaussian(img, s) for s in SIGMAS]
     # log is signed, so map to [-1, 1] (grey = 0) using the 99.5th percentile of |log|
     # so that a few extreme pixels do not wash out the contrast
-    show_images([np.clip(l / np.percentile(np.abs(l), 99.5), -1, 1) for l in logs],
-                [f"sigma² LoG, sigma = {s}" for s in SIGMAS],
-                "3_log.png", vmin=-1, vmax=1)
+    fig, axes = plt.subplots(1, len(SIGMAS), figsize=(16, 4.3))
+    for ax, s, l in zip(axes, SIGMAS, logs):
+        ax.imshow(np.clip(l / np.percentile(np.abs(l), 99.5), -1, 1), cmap="gray", vmin=-1, vmax=1)
+        ax.set_title(f"sigma² LoG, sigma = {s}")
+        ax.axis("off")
+    fig.tight_layout()
+    fig.savefig(os.path.join(OUT, "3_log.png"), dpi=120)
+    plt.close(fig)
+    print("saved 3_log.png")
 
 
 # part 4: canny edge detection
-# chosen parameters: pre-smoothing sigma and the low / high hysteresis thresholds
-CANNY_SIGMA, CANNY_LOW, CANNY_HIGH = 2, 30, 90
-
-
-def canny(img, s, low, high):
-    # pre-smooth with our own gaussian, then convert to uint8 as cv2.Canny expects
-    u8 = np.clip(gaussian_scalespace(img, s) * 255, 0, 255).astype(np.uint8)
-    # cv2.Canny: 3x3 sobel gradients, exact l2 magnitude, non-maximum suppression
-    # and hysteresis thresholding with (low, high); returns a boolean edge map
-    return cv2.Canny(u8, low, high, apertureSize=3, L2gradient=True) > 0
+CANNY_SIGMA = 2
+CANNY_LOW = 30
+CANNY_HIGH = 90
 
 
 def part_4_canny(img):
     # top row: vary sigma with fixed thresholds
     # bottom row: vary thresholds with fixed sigma
     settings = [(1, CANNY_LOW, CANNY_HIGH), (2, CANNY_LOW, CANNY_HIGH), (4, CANNY_LOW, CANNY_HIGH),
-                (2, 10, 30), (2, CANNY_LOW, CANNY_HIGH), (2, 60, 180)]
-    # edge maps are inverted (~) so edges are drawn black on white
-    show_images([~canny(img, *p) for p in settings],
-                [f"sigma={s}, low={lo}, high={hi}" for s, lo, hi in settings],
-                "4_canny.png", rows=2, vmin=0, vmax=1)
+                (2, 10, 30), (2, CANNY_LOW, CANNY_HIGH), (2, 60, 180),
+                (CANNY_SIGMA, CANNY_LOW, CANNY_HIGH)]  # last one is the final result
+    edges = []
+    for s, lo, hi in settings:
+        # pre-smooth with our own gaussian, then convert to uint8 as cv2.Canny expects
+        u8 = np.clip(gaussian_scalespace(img, s) * 255, 0, 255).astype(np.uint8)
+        # cv2.Canny: 3x3 sobel gradients, exact l2 magnitude, non-maximum suppression
+        # and hysteresis thresholding with (low, high); > 0 gives a boolean edge map
+        edges.append(cv2.Canny(u8, lo, hi, apertureSize=3, L2gradient=True) > 0)
+
+    fig, axes = plt.subplots(2, 3, figsize=(12, 8.6))
+    for ax, (s, lo, hi), e in zip(axes.ravel(), settings, edges):
+        # edge maps are inverted (~) so edges are drawn black on white
+        ax.imshow(~e, cmap="gray", vmin=0, vmax=1)
+        ax.set_title(f"sigma={s}, low={lo}, high={hi}")
+        ax.axis("off")
+    fig.tight_layout()
+    fig.savefig(os.path.join(OUT, "4_canny.png"), dpi=120)
+    plt.close(fig)
+    print("saved 4_canny.png")
 
     # final result with the chosen parameters next to the input image
-    show_images([img, ~canny(img, CANNY_SIGMA, CANNY_LOW, CANNY_HIGH)],
-                ["input", f"Canny: sigma={CANNY_SIGMA}, low={CANNY_LOW}, high={CANNY_HIGH}"],
-                "4_canny_final.png", vmin=0, vmax=1)
+    fig, axes = plt.subplots(1, 2, figsize=(8, 4.3))
+    axes[0].imshow(img, cmap="gray", vmin=0, vmax=1)
+    axes[0].set_title("input")
+    axes[1].imshow(~edges[-1], cmap="gray", vmin=0, vmax=1)
+    axes[1].set_title(f"Canny: sigma={CANNY_SIGMA}, low={CANNY_LOW}, high={CANNY_HIGH}")
+    for ax in axes:
+        ax.axis("off")
+    fig.tight_layout()
+    fig.savefig(os.path.join(OUT, "4_canny_final.png"), dpi=120)
+    plt.close(fig)
+    print("saved 4_canny_final.png")
 
 
 # main: runs every part and writes all figures to results/
