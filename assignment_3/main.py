@@ -37,7 +37,10 @@ VIEWS = [(25, -60), (25, 30), (60, 120), (5, -150)]  # (elev, azim) for saved 3D
 # Shared helpers (steps from the provided beethoven_run.py, made reusable)
 # ===========================================================================
 def save(name, close=True):
-    plt.savefig(os.path.join(FIG_DIR, name), dpi=110, bbox_inches="tight")
+    """Save the current figure as figures/<name>; name may include a task folder."""
+    path = os.path.join(FIG_DIR, name)
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    plt.savefig(path, dpi=110, bbox_inches="tight")
     if close:
         plt.close()
 
@@ -103,7 +106,7 @@ def show_albedo(albedo, label, tag):
     plt.imshow(albedo, cmap="gray")
     plt.colorbar()
     plt.title(f"Albedo, {label}")
-    save(f"albedo_{tag}.png")
+    save(f"{tag}_albedo.png")
 
 
 # source: beethoven_run.py
@@ -113,7 +116,7 @@ def show_normals(n1, n2, n3, label, tag):
     ax2.imshow(n2); ax2.set_title("n2")
     ax3.imshow(n3); ax3.set_title("n3")
     plt.suptitle(f"Normals, {label}")
-    save(f"normals_{tag}.png")
+    save(f"{tag}_normals.png")
 
 
 # source: beethoven_run.py
@@ -131,7 +134,7 @@ def show_depth(n1, n2, n3, mask, label, tag):
         plt.gcf().suptitle(f"Depth, {label}")
         for elev, azim in VIEWS:
             ax.view_init(elev=elev, azim=azim)
-            save(f"depth_{tag}_e{elev}_a{azim}.png", close=False)
+            save(f"{tag}_depth_e{elev}_a{azim}.png", close=False)
         plt.close()
     return z
 
@@ -175,11 +178,11 @@ def task5():
 
     # Woodham with the pseudo-inverse: M = S^+ J
     M_w = woodham(J, S)
-    show_all(M_w, mask, nz, "Woodham (pseudo-inverse)", "t5_woodham")
+    show_all(M_w, mask, nz, "Woodham (pseudo-inverse)", "task_5/woodham")
 
     # RANSAC instead of the pseudo-inverse (threshold must not exceed 2.0)
     M_r, n_inliers = ransac_estimate(J, S, threshold=2.0)
-    _, n1, n2, n3 = show_all(M_r, mask, nz, "RANSAC (threshold 2.0)", "t5_ransac")
+    _, n1, n2, n3 = show_all(M_r, mask, nz, "RANSAC (threshold 2.0)", "task_5/ransac")
 
     # how many of the 22 images RANSAC kept per pixel (rejected = highlights/shadows)
     inl = np.zeros(mask.shape)
@@ -188,7 +191,7 @@ def task5():
     plt.imshow(inl, vmin=0, vmax=J.shape[0])
     plt.colorbar()
     plt.title("RANSAC: inlier images per pixel")
-    save("t5_ransac_inliers.png")
+    save("task_5/ransac_inliers.png")
 
     N_w = M_w / la.norm(M_w, axis=0)
     N_r = M_r / la.norm(M_r, axis=0)
@@ -197,19 +200,19 @@ def task5():
           f"max {angle.max():.2f} deg")
 
     # smooth the RANSAC normal field, experimenting with iters
-    show_smoothed(n1, n2, n3, mask, [10, 50, 200], "RANSAC", "t5_ransac")
+    show_smoothed(n1, n2, n3, mask, [10, 50, 200], "RANSAC", "task_5/ransac")
 
-    # columns: Woodham | RANSAC | RANSAC + smoothing (all PNGs are in figures/)
+    # columns: Woodham | RANSAC | RANSAC + smoothing (all PNGs are in figures/task_5/)
     return ("Task 5: shiny_vase2", [
-        [("albedo_t5_woodham.png", "Albedo, Woodham"),
-         ("albedo_t5_ransac.png", "Albedo, RANSAC"),
-         ("t5_ransac_inliers.png", "RANSAC inliers per pixel")],
-        [("normals_t5_woodham.png", "Normals, Woodham"),
-         ("normals_t5_ransac.png", "Normals, RANSAC"),
-         ("normals_t5_ransac_smooth200.png", "Normals, RANSAC + smoothing (200)")],
-        [("depth_t5_woodham_e25_a-60.png", "Depth, Woodham"),
-         ("depth_t5_ransac_e25_a-60.png", "Depth, RANSAC"),
-         ("depth_t5_ransac_smooth200_e25_a-60.png", "Depth, RANSAC + smoothing (200)")],
+        [("task_5/woodham_albedo.png", "Albedo, Woodham"),
+         ("task_5/ransac_albedo.png", "Albedo, RANSAC"),
+         ("task_5/ransac_inliers.png", "RANSAC inliers per pixel")],
+        [("task_5/woodham_normals.png", "Normals, Woodham"),
+         ("task_5/ransac_normals.png", "Normals, RANSAC"),
+         ("task_5/ransac_smooth200_normals.png", "Normals, RANSAC + smoothing (200)")],
+        [("task_5/woodham_depth_e25_a-60.png", "Depth, Woodham"),
+         ("task_5/ransac_depth_e25_a-60.png", "Depth, RANSAC"),
+         ("task_5/ransac_smooth200_depth_e25_a-60.png", "Depth, RANSAC + smoothing (200)")],
     ])
 
 
