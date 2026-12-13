@@ -34,7 +34,7 @@ VIEWS = [(25, -60), (25, 30), (60, 120), (5, -150)]  # (elev, azim) for saved 3D
 
 
 # ===========================================================================
-# Shared helpers (steps from the provided beethoven_run.py, made reusable)
+# Task 5 helper functions
 # ===========================================================================
 def save(name, close=True):
     """Save the current figure as figures/<name>; name may include a task folder."""
@@ -168,9 +168,6 @@ def show_overview(title, grid):
     fig.tight_layout()
 
 
-# ===========================================================================
-# Task 5: shiny_vase2 (22 images, specular highlights)
-# ===========================================================================
 def task5():
     print("\nTask 5: shiny_vase2")
     random.seed(0)                     # reproducible RANSAC
