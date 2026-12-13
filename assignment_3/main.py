@@ -31,6 +31,9 @@ import ps_utils  # noqa: E402  (the provided module)
 FIG_DIR = os.path.join(ROOT, "figures")
 os.makedirs(FIG_DIR, exist_ok=True)
 VIEWS = [(25, -60), (25, 30), (60, 120), (5, -150)]  # (elev, azim) for saved 3D views
+THRESHOLDS_T6 = [25.0, 50.0, 100.0]  # RANSAC thresholds tried on Buddha (>= 25.0)
+SMOOTH_T6 = 25.0                     # RANSAC result that task 6 smooths
+ITERS_T7 = [10, 50, 200]             # smoothing iterations tried on face
 
 
 # ===========================================================================
@@ -72,15 +75,21 @@ def ransac_estimate(J, S, threshold):
     M = np.zeros((3, J.shape[1]))
     n_inliers = np.zeros(J.shape[1])
     fallback = woodham(J, S)
+    n_fallback = 0
     for p in range(J.shape[1]):
         # source: ps_utils.py
         res = ps_utils.ransac_3dvector((J[:, p], S), threshold, verbose=0)
-        if res is None:          # no usable 3-light subset: keep Woodham
+        # no usable 3-light subset, or the zero vector (shadowed pixel: the zero
+        # measurements agree on m = 0 and win the vote): keep Woodham
+        if res is None or not np.any(res[0]):
             M[:, p] = fallback[:, p]
             n_inliers[p] = J.shape[0]
+            n_fallback += 1
         else:
             M[:, p] = res[0]
             n_inliers[p] = len(res[1])
+    print(f"  RANSAC (threshold {threshold:g}): Woodham fallback for "
+          f"{n_fallback} of {J.shape[1]} pixels")
     return M, n_inliers
 
 
@@ -156,6 +165,26 @@ def show_smoothed(n1, n2, n3, mask, iters_list, label, tag):
         show_depth(s1, s2, s3, mask, lab, f"{tag}_smooth{iters}")
 
 
+def show_inliers(n_inliers, mask, nz, K, label, tag):
+    """Image of how many of the K images RANSAC kept as inliers per pixel."""
+    inl = np.zeros(mask.shape)
+    inl[nz] = n_inliers
+    plt.figure()
+    plt.imshow(inl, vmin=0, vmax=K)
+    plt.colorbar()
+    plt.title(f"{label}: inlier images per pixel")
+    save(f"{tag}_inliers.png")
+
+
+def compare_normals(M_w, M_r, label):
+    """Print the angle between Woodham's and RANSAC's normals (degrees)."""
+    N_w = M_w / la.norm(M_w, axis=0)
+    N_r = M_r / la.norm(M_r, axis=0)
+    angle = np.degrees(np.arccos(np.clip(np.sum(N_w * N_r, axis=0), -1, 1)))
+    print(f"Woodham vs {label} normals: mean {angle.mean():.2f} deg, "
+          f"max {angle.max():.2f} deg")
+
+
 def show_overview(title, grid):
     """AI declaration: helper to show a grid of images with captions, one overview per task."""
     rows, cols = len(grid), len(grid[0])
@@ -182,19 +211,8 @@ def task5():
     _, n1, n2, n3 = show_all(M_r, mask, nz, "RANSAC (threshold 2.0)", "task_5/ransac")
 
     # how many of the 22 images RANSAC kept per pixel (rejected = highlights/shadows)
-    inl = np.zeros(mask.shape)
-    inl[nz] = n_inliers
-    plt.figure()
-    plt.imshow(inl, vmin=0, vmax=J.shape[0])
-    plt.colorbar()
-    plt.title("RANSAC: inlier images per pixel")
-    save("task_5/ransac_inliers.png")
-
-    N_w = M_w / la.norm(M_w, axis=0)
-    N_r = M_r / la.norm(M_r, axis=0)
-    angle = np.degrees(np.arccos(np.clip(np.sum(N_w * N_r, axis=0), -1, 1)))
-    print(f"Woodham vs RANSAC normals: mean {angle.mean():.2f} deg, "
-          f"max {angle.max():.2f} deg")
+    show_inliers(n_inliers, mask, nz, J.shape[0], "RANSAC", "task_5/ransac")
+    compare_normals(M_w, M_r, "RANSAC")
 
     # smooth the RANSAC normal field, experimenting with iters
     show_smoothed(n1, n2, n3, mask, [10, 50, 200], "RANSAC", "task_5/ransac")
@@ -214,12 +232,89 @@ def task5():
 
 
 # ===========================================================================
+# Task 6: Buddha (10 images, real data)
+# ===========================================================================
+def task6():
+    print("\nTask 6: Buddha")
+    random.seed(0)                     # reproducible RANSAC
+    J, mask, S, nz = load_J("Buddha.mat")
+
+    # Woodham with the pseudo-inverse: M = S^+ J
+    M_w = woodham(J, S)
+    show_all(M_w, mask, nz, "Woodham (pseudo-inverse)", "task_6/woodham")
+
+    # RANSAC instead of the pseudo-inverse (threshold must be at least 25.0);
+    # experiment with the threshold
+    results = {}
+    for t in THRESHOLDS_T6:
+        label = f"RANSAC (threshold {t:g})"
+        tag = f"task_6/ransac_t{t:g}"
+        M_r, n_inliers = ransac_estimate(J, S, threshold=t)
+        results[t] = show_all(M_r, mask, nz, label, tag)
+        show_inliers(n_inliers, mask, nz, J.shape[0], label, tag)
+        compare_normals(M_w, M_r, label)
+        print(f"  mean inliers per pixel: {n_inliers.mean():.2f} of {J.shape[0]}")
+
+    # smooth the RANSAC normal field, experimenting with iters
+    _, n1, n2, n3 = results[SMOOTH_T6]
+    show_smoothed(n1, n2, n3, mask, [10, 50, 200], f"RANSAC (threshold {SMOOTH_T6:g})",
+                  f"task_6/ransac_t{SMOOTH_T6:g}")
+
+    # columns: Woodham | RANSAC | RANSAC + smoothing (all PNGs are in figures/task_6/)
+    r = f"task_6/ransac_t{SMOOTH_T6:g}"
+    return ("Task 6: Buddha", [
+        [("task_6/woodham_albedo.png", "Albedo, Woodham"),
+         (f"{r}_albedo.png", f"Albedo, RANSAC ({SMOOTH_T6:g})"),
+         (f"{r}_inliers.png", f"RANSAC ({SMOOTH_T6:g}) inliers per pixel")],
+        [("task_6/woodham_normals.png", "Normals, Woodham"),
+         (f"{r}_normals.png", f"Normals, RANSAC ({SMOOTH_T6:g})"),
+         (f"{r}_smooth200_normals.png", "Normals, RANSAC + smoothing (200)")],
+        [("task_6/woodham_depth_e25_a-60.png", "Depth, Woodham"),
+         (f"{r}_depth_e25_a-60.png", f"Depth, RANSAC ({SMOOTH_T6:g})"),
+         (f"{r}_smooth200_depth_e25_a-60.png", "Depth, RANSAC + smoothing (200)")],
+    ])
+
+
+# ===========================================================================
+# Task 7: face (27 images, real data)
+# ===========================================================================
+def task7():
+    print("\nTask 7: face")
+    random.seed(0)                     # reproducible RANSAC
+    J, mask, S, nz = load_J("face.mat")
+
+    # M via RANSAC with threshold 10.0 (no Woodham step asked for here)
+    label = "RANSAC (threshold 10)"
+    M_r, n_inliers = ransac_estimate(J, S, threshold=10.0)
+    _, n1, n2, n3 = show_all(M_r, mask, nz, label, "task_7/ransac")
+    show_inliers(n_inliers, mask, nz, J.shape[0], label, "task_7/ransac")
+    compare_normals(woodham(J, S), M_r, label)
+    print(f"  mean inliers per pixel: {n_inliers.mean():.2f} of {J.shape[0]}")
+
+    # smooth the RANSAC normal field, experimenting with iters
+    show_smoothed(n1, n2, n3, mask, ITERS_T7, label, "task_7/ransac")
+
+    # row 1: RANSAC result; row 2: depth after more and more smoothing, seen from
+    # above (elev 60, azim 120), the view where the facial features show best
+    r = "task_7/ransac"
+    return ("Task 7: face", [
+        [(f"{r}_albedo.png", "Albedo, RANSAC (10)"),
+         (f"{r}_inliers.png", "RANSAC (10) inliers per pixel"),
+         (f"{r}_normals.png", "Normals, RANSAC (10)")],
+        [(f"{r}_depth_e60_a120.png", "Depth, RANSAC (10)")]
+        + [(f"{r}_smooth{i}_depth_e60_a120.png", f"Depth, smoothing ({i})")
+           for i in ITERS_T7[-2:]],
+    ])
+
+
+# ===========================================================================
 # Run everything
 # ===========================================================================
 if __name__ == "__main__":
-    overviews = [task5()]
-    # overviews.append(task6())
-    # overviews.append(task7())
+    overviews = []
+    overviews.append(task5())
+    overviews.append(task6())
+    overviews.append(task7())
     if SHOW:
         plt.switch_backend(SCREEN_BACKEND)
         for title, grid in overviews:
