@@ -4,9 +4,9 @@ import random
 import warnings
 import matplotlib
 
-matplotlib.use("Agg")  # no windows: every figure is saved, so plt.show() below does nothing
+matplotlib.use("Agg")
 warnings.filterwarnings("ignore", "FigureCanvasAgg is non-interactive")
-sys.path.insert(0, "data")  # ps_utils.py and the .mat files are in data/
+sys.path.insert(0, "data")  # import ps_utils.py
 
 # source: beethoven_run.py
 import numpy as np
@@ -16,7 +16,7 @@ import matplotlib.pyplot as plt
 
 
 def save(name, close=True):
-    """Save the current figure as figures/<name>.png and add it to the mosaic."""
+    # AI declaration: helper that saves a figure to a PNG file
     os.makedirs(os.path.dirname("figures/" + name), exist_ok=True)
     plt.savefig("figures/" + name + ".png", dpi=100, bbox_inches="tight")
     if close:
@@ -25,7 +25,7 @@ def save(name, close=True):
 
 
 def save_depth(name, title):
-    """Save the surface from ps_utils.display_surface() from two viewpoints."""
+    # AI declaration: helper that saves a 3D surface plot to a PNG file
     plt.title("Depth, " + title)
     save(name + "_depth", close=False)
     plt.gca().view_init(elev=60, azim=120)  # second viewpoint, seen from above
@@ -46,7 +46,7 @@ def mosaic(title, files, path):
     plt.close()
 
 
-tasks = []  # (title, saved PNGs) for each task's mosaic
+tasks = []
 
 
 # ===========================================================================
@@ -375,7 +375,7 @@ tasks.append(("Task 7: face", saved))
 
 
 # ===========================================================================
-# One mosaic per task: figures/task_N/mosaic.png
+# AI declaration: figure mosaic per task
 # ===========================================================================
 for k, (title, files) in enumerate(tasks):
     mosaic(title, files, "figures/task_%d/mosaic.png" % (k + 5))
