@@ -48,6 +48,84 @@ def mosaic(title, files, path):
 
 tasks = []
 
+# ===========================================================================
+# Tasks 2,3, and 4: Beethoven, mat_vase, shiny_vase (3 images each)
+# sources: beethoven_run.py (masking, J, M, albedo/normals, depth)
+#          ps_utils.py, and helpers save/save_depth
+# ===========================================================================
+def reconstruct(M, nz, shape):
+    """Split M = rho*N into a 2D albedo image and the normal field."""
+    Rho = la.norm(M, axis=0)
+    N = M / np.maximum(Rho, 1e-12)  # avoid dividing by zero on black pixels
+
+    albedo = np.zeros(shape)
+    albedo[nz] = Rho
+    n1, n2, n3 = np.zeros(shape), np.zeros(shape), np.ones(shape)
+    n1[nz], n2[nz], n3[nz] = N
+    return albedo, (n1, n2, n3)
+
+
+def plot_albedo(albedo, name, title):
+    plt.imshow(albedo, cmap="gray")
+    plt.title("Albedo, " + title)
+    save(name + "_albedo")
+
+
+def plot_shape(normals, mask, name, title):
+    """Save the normal components and the depth surface from two viewpoints."""
+    _, axes = plt.subplots(1, 3)
+    for ax, comp, label in zip(axes, normals, ["n1", "n2", "n3"]):
+        ax.imshow(comp)
+        ax.set_title(label)
+    plt.suptitle("Normals, " + title)
+    save(name + "_normals")
+
+    z = np.nan_to_num(ps_utils.unbiased_integrate(*normals, mask))
+    ps_utils.display_surface(z)
+    save_depth(name, title)
+
+
+for task, dataset in [(2, "Beethoven"), (3, "mat_vase"), (4, "shiny_vase")]:
+    print("Task %d: %s" % (task, dataset))
+    random.seed(0)
+    saved = []
+
+    I, mask, S = ps_utils.read_data_file("data/" + dataset)
+    nz = np.where(mask > 0)
+    J = np.array([I[:, :, i][nz] for i in range(I.shape[2])])  # (3, number of pixels)
+
+    # Woodham: M = S^-1 J
+    M_woodham = la.inv(S) @ J
+    albedo, normals = reconstruct(M_woodham, nz, mask.shape)
+    name = "task_%d/woodham" % task
+    plot_albedo(albedo, name, "Woodham")
+    plot_shape(normals, mask, name, "Woodham")
+
+    if task == 4:
+        # RANSAC, one pixel at a time, with Woodham as fallback
+        M = M_woodham.copy()
+        failed = 0
+        for p in range(J.shape[1]):
+            res = ps_utils.ransac_3dvector((J[:, p], S), 2.0, verbose=0)
+            if res is not None and np.any(res[0]):
+                M[:, p] = res[0]
+            else:
+                failed += 1
+        print("  RANSAC fell back to Woodham on %d of %d pixels" % (failed, J.shape[1]))
+        print("  largest difference from Woodham: %g" % np.abs(M - M_woodham).max())
+
+        albedo, normals = reconstruct(M, nz, mask.shape)
+        name = "task_4/ransac"
+        plot_albedo(albedo, name, "RANSAC (threshold 2.0)")
+        plot_shape(normals, mask, name, "RANSAC (threshold 2.0)")
+
+        for iters in [10, 50, 200]:
+            smoothed = ps_utils.smooth_normal_field(*normals, mask, iters=iters)
+            saved.append(None)  # smoothing does not change the albedo
+            plot_shape(smoothed, mask, "task_4/ransac_smooth%d" % iters,
+                       "RANSAC + smoothing (%d iters)" % iters)
+
+    tasks.append(("Task %d: %s" % (task, dataset), saved))
 
 # ===========================================================================
 # Task 5: shiny_vase2
@@ -377,5 +455,6 @@ tasks.append(("Task 7: face", saved))
 # ===========================================================================
 # AI declaration: figure mosaic per task
 # ===========================================================================
-for k, (title, files) in enumerate(tasks):
-    mosaic(title, files, "figures/task_%d/mosaic.png" % (k + 5))
+for title, files in tasks:
+    number = title.split()[1].rstrip(":")
+    mosaic(title, files, "figures/task_%s/mosaic.png" % number)
